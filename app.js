@@ -1034,61 +1034,104 @@ async function exportVideo() {
     showToast("Video export is not supported by this browser");
     return;
   }
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    showToast("Audio export requires tab capture; open this page in a supported browser");
+    return;
+  }
+  if (!("speechSynthesis" in window)) {
+    showToast("Narration is not supported by this browser");
+    return;
+  }
 
   stopPlayback();
   exportButton.disabled = true;
-  exportButton.textContent = "Rendering...";
-  sceneDurations = getSceneDurations();
-  const stream = previewCanvas.captureStream(30);
-  const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
-    .find((type) => MediaRecorder.isTypeSupported(type));
-  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
-  const chunks = [];
-  recorder.ondataavailable = (event) => {
-    if (event.data.size) chunks.push(event.data);
-  };
-
-  const stopped = new Promise((resolve) => {
-    recorder.onstop = resolve;
-  });
-  recorder.start();
-  window.speechSynthesis?.cancel();
-  speakText(scriptInput.value.trim());
-
-  const totalDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
-  const started = performance.now();
-  while (performance.now() - started < totalDuration) {
-    const elapsed = performance.now() - started;
-    let index = 0;
-    let sceneOffset = 0;
-    while (index < scenes.length - 1 && elapsed >= sceneOffset + sceneDurations[index]) {
-      sceneOffset += sceneDurations[index];
-      index++;
+  exportButton.textContent = "Select tab...";
+  let displayStream;
+  let videoStream;
+  let recordingStream;
+  let recorder;
+  let stopped;
+  let recordingStarted = false;
+  try {
+    showToast("Select this tab and enable Share tab audio");
+    displayStream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: true,
+      preferCurrentTab: true,
+      selfBrowserSurface: "include",
+      systemAudio: "include"
+    });
+    if (!displayStream.getAudioTracks().length) {
+      throw new Error("No tab audio captured. Select this tab and enable Share tab audio.");
     }
-    const progress = (elapsed - sceneOffset) / sceneDurations[index];
-    activeScene = index;
-    drawScene(index, progress);
-    await new Promise((resolve) => setTimeout(resolve, 33));
-  }
-  drawScene(scenes.length - 1, 1);
-  recorder.stop();
-  await stopped;
-  window.speechSynthesis?.cancel();
-  stream.getTracks().forEach((track) => track.stop());
 
-  const blob = new Blob(chunks, { type: recorder.mimeType || "video/webm" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const safeName = (promptInput.value || "short")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-  link.href = url;
-  link.download = `${safeName || "short"}.webm`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  exportButton.disabled = false;
-  exportButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg> Export WebM';
-  renderTimeline();
-  showToast("WebM exported");
+    sceneDurations = getSceneDurations();
+    videoStream = previewCanvas.captureStream(30);
+    recordingStream = new MediaStream([
+      ...videoStream.getVideoTracks(),
+      ...displayStream.getAudioTracks()
+    ]);
+    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+      .find((type) => MediaRecorder.isTypeSupported(type));
+    recorder = new MediaRecorder(recordingStream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
+    const chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data);
+    };
+
+    stopped = new Promise((resolve, reject) => {
+      recorder.onstop = resolve;
+      recorder.onerror = () => reject(new Error("The browser could not record the video"));
+    });
+    recorder.start();
+    recordingStarted = true;
+    window.speechSynthesis.cancel();
+    if (!speakText(scriptInput.value.trim())) {
+      throw new Error("Could not start narration");
+    }
+
+    const totalDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
+    const started = performance.now();
+    while (performance.now() - started < totalDuration) {
+      const elapsed = performance.now() - started;
+      let index = 0;
+      let sceneOffset = 0;
+      while (index < scenes.length - 1 && elapsed >= sceneOffset + sceneDurations[index]) {
+        sceneOffset += sceneDurations[index];
+        index++;
+      }
+      const progress = (elapsed - sceneOffset) / sceneDurations[index];
+      activeScene = index;
+      drawScene(index, progress);
+      await new Promise((resolve) => setTimeout(resolve, 33));
+    }
+    drawScene(scenes.length - 1, 1);
+    recorder.stop();
+    await stopped;
+
+    const blob = new Blob(chunks, { type: recorder.mimeType || "video/webm" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = (promptInput.value || "short")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    link.href = url;
+    link.download = `${safeName || "short"}.webm`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    renderTimeline();
+    showToast("WebM exported with narration audio");
+  } catch (error) {
+    showToast(`Export failed: ${error.message || error}`);
+  } finally {
+    window.speechSynthesis.cancel();
+    if (recordingStarted && recorder?.state === "recording") recorder.stop();
+    if (recordingStarted) await stopped.catch(() => {});
+    for (const stream of [recordingStream, videoStream, displayStream]) {
+      stream?.getTracks().forEach((track) => track.stop());
+    }
+    exportButton.disabled = false;
+    exportButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg> Export with audio';
+  }
 }
 
 function showToast(message) {
