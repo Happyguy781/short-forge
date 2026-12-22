@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#09090b" />
+    <title>ShortForge — AI-Style YouTube Shorts Creator</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="ShortForge home">
+          <span class="brand-mark">S</span>
+          <span>ShortForge</span>
+        </a>
+        <button class="icon-button" id="themeButton" type="button" aria-label="Toggle theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.4-.03-.8-.08-1.18A7 7 0 0 1 12 3Z"/></svg>
+        </button>
+      </header>
+
+      <section class="workspace">
+        <aside class="editor-panel">
+          <div class="step-heading">
+            <span class="step-number">1</span>
+            <div>
+              <p class="eyebrow">Create</p>
+              <h1>Make a short</h1>
+            </div>
+          </div>
+
+          <label class="field-label" for="promptInput">Video prompt</label>
+          <textarea id="promptInput" rows="3" placeholder="Example: 3 surprising facts about the deep ocean">3 surprising facts about the deep ocean</textarea>
+
+          <label class="field-label" for="scriptInput">Script</label>
+          <div class="script-wrap">
+            <textarea id="scriptInput" rows="12">The deep ocean is almost completely dark. Here, sunlight can’t reach past 1,000 meters.
+
+Yet there are creatures that make their own light. This natural glow is called bioluminescence.
+
+At the deepest points, pressure is strong enough to crush a car. Somehow, life adapts and survives.</textarea>
+          </div>
+
+          <div class="controls-grid">
+            <div>
+              <label class="field-label" for="styleSelect">Visual style</label>
+              <select id="styleSelect">
+                <option value="cosmic">Cosmic</option>
+                <option value="sunset">Sunset</option>
+                <option value="ocean">Ocean</option>
+                <option value="mono">Mono</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="durationSelect">Duration</label>
+              <select id="durationSelect">
+                <option value="15">15 seconds</option>
+                <option value="30" selected>30 seconds</option>
+                <option value="45">45 seconds</option>
+                <option value="60">60 seconds</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="controls-grid voice-controls">
+            <div>
+              <label class="field-label" for="voiceSelect">Narrator voice</label>
+              <select id="voiceSelect">
+                <option value="">Auto - best installed voice</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="voiceSpeed">Voice speed</label>
+              <select id="voiceSpeed">
+                <option value=".85">Slow</option>
+                <option value="1" selected>Natural</option>
+                <option value="1.15">Fast</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="primary-button" id="generateButton" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Zm7 11 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14Z"/></svg>
+            Generate scenes
+          </button>
+        </aside>
+
+        <section class="preview-panel">
+          <div class="preview-toolbar">
+            <div class="step-heading compact">
+              <span class="step-number">2</span>
+              <div>
+                <p class="eyebrow">Preview</p>
+                <h2>Your short</h2>
+              </div>
+            </div>
+            <div class="toolbar-actions">
+              <button class="icon-button" id="restartButton" type="button" aria-label="Restart preview" title="Restart">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7"/></svg>
+              </button>
+              <button class="icon-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Fullscreen">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="stage">
+            <div class="phone" id="phone">
+              <canvas id="previewCanvas" width="720" height="1280"></canvas>
+              <button class="play-button" id="playButton" type="button" aria-label="Play preview">
+                <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="timeline" id="timeline" aria-label="Scene timeline"></div>
+
+          <div class="export-row">
+            <button class="secondary-button" id="voiceButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V7a4 4 0 1 0-8 0v4a4 4 0 0 0 4 4Zm7-4a7 7 0 0 1-14 0M12 18v3"/></svg>
+              Preview voice
+            </button>
+            <button class="export-button" id="exportButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
+              Export WebM
+            </button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
