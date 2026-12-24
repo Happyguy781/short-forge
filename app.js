@@ -14,6 +14,7 @@ const voiceButton = document.querySelector("#voiceButton");
 const exportButton = document.querySelector("#exportButton");
 const timeline = document.querySelector("#timeline");
 const toast = document.querySelector("#toast");
+const visualHint = document.querySelector("#visualHint");
 const ctx = previewCanvas.getContext("2d");
 
 let scenes = [];
@@ -24,6 +25,7 @@ let activeScene = -1;
 let sceneStartedAt = 0;
 let sceneSpeechDone = true;
 let sceneDurations = [];
+let visualPlans = [];
 
 const palettes = {
   cosmic: ["#09051f", "#3a1769", "#a855f7", "#ff7edb"],
@@ -155,17 +157,32 @@ const visualThemes = [
   }
 ];
 
-function classifyVisual(text) {
-  const normalized = text.toLowerCase();
+const broadVisualTerms = new Set(["deep", "dark", "light", "life", "world", "body", "drive", "earth"]);
+
+function scoreVisualTerms(text, theme) {
+  return theme.words.reduce((total, word) => {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(text)) return total;
+    const phraseBonus = Math.max(0, word.split(" ").length - 1) * .35;
+    const specificity = broadVisualTerms.has(word) ? .35 : 1;
+    return total + specificity + phraseBonus;
+  }, 0);
+}
+
+function analyzeVisual(title, scene) {
+  const titleText = title.toLowerCase();
+  const sceneText = scene.toLowerCase();
   let best = null;
   let bestScore = 0;
   for (const theme of visualThemes) {
-    const score = theme.words.reduce((total, word) => {
-      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return total + (new RegExp(`\\b${escaped}\\b`).test(normalized) ? 1 : 0);
-    }, 0);
+    const titleScore = scoreVisualTerms(titleText, theme);
+    const sceneScore = scoreVisualTerms(sceneText, theme);
+    const score = titleScore * 2.5 + sceneScore * .5;
     if (score > bestScore) {
-      best = theme;
+      best = {
+        theme,
+        source: titleScore * 2.5 >= sceneScore * .5 ? "title" : "script"
+      };
       bestScore = score;
     }
   }
@@ -769,9 +786,8 @@ function drawScene(index, progress = 0) {
   const width = previewCanvas.width;
   const height = previewCanvas.height;
   const scene = scenes[index] || "Your short starts here";
-  const titleTheme = classifyVisual(promptInput.value);
-  const sceneTheme = classifyVisual(scene);
-  const selectedTheme = titleTheme || sceneTheme;
+  const visualPlan = visualPlans[index] || analyzeVisual(promptInput.value, scene);
+  const selectedTheme = visualPlan?.theme;
   const themeName = selectedTheme?.name || "concept";
   const palette = selectedTheme?.palette || palettes[styleSelect.value] || palettes.cosmic;
   const gradient = ctx.createLinearGradient(0, 0, width, height);
@@ -859,9 +875,18 @@ function refreshScenes() {
   const script = scriptInput.value.trim();
   scenes = splitScenes(script);
   if (!scenes.length) scenes = [script || "Tell a story in a bold, memorable way"];
+  visualPlans = scenes.map((scene) => analyzeVisual(promptInput.value, scene));
   activeScene = Math.min(Math.max(activeScene, 0), scenes.length - 1);
+  updateVisualHint();
   drawScene(activeScene, 1);
   renderTimeline();
+}
+
+function updateVisualHint() {
+  const visualPlan = visualPlans[0];
+  visualHint.textContent = visualPlan
+    ? `Smart visual match: ${visualPlan.theme.name} visuals based on your ${visualPlan.source}.`
+    : `No clear topic match yet; using the ${styleSelect.selectedOptions[0].text.toLowerCase()} style.`;
 }
 
 function generateScenes() {
@@ -1061,7 +1086,9 @@ async function exportVideo() {
       selfBrowserSurface: "include",
       systemAudio: "include"
     });
-    if (!displayStream.getAudioTracks().length) {
+    const audioTracks = displayStream.getAudioTracks()
+      .filter((track) => track.readyState === "live" && track.enabled);
+    if (!audioTracks.length) {
       throw new Error("No tab audio captured. Select this tab and enable Share tab audio.");
     }
 
@@ -1069,11 +1096,23 @@ async function exportVideo() {
     videoStream = previewCanvas.captureStream(30);
     recordingStream = new MediaStream([
       ...videoStream.getVideoTracks(),
-      ...displayStream.getAudioTracks()
+      ...audioTracks
     ]);
-    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+    const mime = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm"
+    ]
       .find((type) => MediaRecorder.isTypeSupported(type));
-    recorder = new MediaRecorder(recordingStream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined);
+    recorder = new MediaRecorder(recordingStream, mime ? {
+      mimeType: mime,
+      videoBitsPerSecond: 6_000_000,
+      audioBitsPerSecond: 128_000
+    } : undefined);
     const chunks = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.push(event.data);
@@ -1109,17 +1148,22 @@ async function exportVideo() {
     recorder.stop();
     await stopped;
 
-    const blob = new Blob(chunks, { type: recorder.mimeType || "video/webm" });
+    if (audioTracks.some((track) => track.readyState !== "live" || !track.enabled)) {
+      throw new Error("Tab audio stopped before the export finished. Try again and keep Share tab audio enabled.");
+    }
+    const mimeType = recorder.mimeType || mime || "video/webm";
+    const isMp4 = mimeType.toLowerCase().startsWith("video/mp4");
+    const blob = new Blob(chunks, { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     const safeName = (promptInput.value || "short")
       .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
     link.href = url;
-    link.download = `${safeName || "short"}.webm`;
+    link.download = `${safeName || "short"}.${isMp4 ? "mp4" : "webm"}`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     renderTimeline();
-    showToast("WebM exported with narration audio");
+    showToast(`${isMp4 ? "MP4" : "WebM"} exported with narration audio`);
   } catch (error) {
     showToast(`Export failed: ${error.message || error}`);
   } finally {
@@ -1173,6 +1217,7 @@ promptInput.addEventListener("input", () => {
 });
 styleSelect.addEventListener("change", () => {
   if (isPlaying) stopPlayback();
+  updateVisualHint();
   if (activeScene >= 0) drawScene(activeScene, 1);
 });
 generateScenes();

@@ -145,6 +145,13 @@ textarea:focus, select:focus {
   box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12);
 }
 
+.visual-hint {
+  margin: 8px 0 2px;
+  color: var(--purple-bright);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .script-wrap textarea { min-height: 210px; }
 select { height: 42px; padding: 0 12px; }
 
@@ -277,11 +284,20 @@ select { height: 42px; padding: 0 12px; }
 
 .export-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
   border-top: 1px solid var(--line);
   padding-top: 14px;
+}
+
+.export-hint {
+  max-width: 360px;
+  margin: 0 auto 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .secondary-button {
